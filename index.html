@@ -56,6 +56,10 @@
   <div class="row"><button id="save" class="primary">Save image</button><button id="post">Post on X</button></div>
   <p>Save the image first, then attach it to your post.</p>
 </div></div>
-<script type="module" src="main.js"></script>
+<script>
+// If the 3D library is blocked, say so instead of loading forever
+function blocked() { document.getElementById('tagline').textContent = 'The 3D library was blocked. Turn off your ad or script blocker for this site, then refresh.'; document.getElementById('start').hidden = true; }
+</script>
+<script type="module" src="main.js" onerror="blocked()"></script>
 </body>
 </html>

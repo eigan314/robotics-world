@@ -37,7 +37,7 @@ try { visited = new Set(JSON.parse(localStorage.getItem('ru-visited') || '[]'));
 // ---------- Renderer ----------
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas: $('#scene'), antialias: false, powerPreference: 'high-performance' }); }
-catch (e) { $('#tagline').textContent = 'This needs WebGL, which is turned off or unsupported in this browser.'; $('#start').hidden = true; throw e; }
+catch (e) { $('#tagline').textContent = 'This needs 3D graphics. Turn on hardware acceleration in your browser settings, then restart the browser.'; $('#start').hidden = true; throw e; }
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, 1, .5, 30000);
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: touch ? 2 : 4 }));
