@@ -276,17 +276,38 @@ function pace(ms) { if (ms > 120 || document.hidden) return; if (ms > 24) { fast
 function resize(w = innerWidth, h = innerHeight, dpr = clamp(devicePixelRatio, 1.5, touch ? 1.5 : 1.75) * quality) { renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); composer.setPixelRatio(dpr); composer.setSize(w, h); bloom.setSize(w * dpr / 2, h * dpr / 2); camera.aspect = w / h; U.uProj.value = h * dpr / (2 * Math.tan(camera.fov * Math.PI / 360)); farStars.material.uniforms.uDpr.value = dpr * h / 900 + .3; camera.w = w; camera.h = h; }
 addEventListener('resize', () => resize()); resize();
 function render() {
-  const c = Math.cos(cam.pitch) * cam.dist; camera.position.set(cam.target.x + Math.sin(cam.yaw) * c, cam.target.y + Math.sin(cam.pitch) * cam.dist, cam.target.z + Math.cos(cam.yaw) * c); camera.lookAt(cam.target);
+  const lean = tour && !calm && onHome(), yaw = cam.yaw + (lean ? tour.yaw : 0), pitch = cam.pitch + (lean ? tour.pitch : 0), c = Math.cos(pitch) * cam.dist; camera.position.set(cam.target.x + Math.sin(yaw) * c, cam.target.y + Math.sin(pitch) * cam.dist, cam.target.z + Math.cos(yaw) * c); camera.lookAt(cam.target);
   camera.setViewOffset(camera.w, camera.h, cam.sx * camera.w, cam.sy * camera.h, camera.w, camera.h); camera.near = clamp(cam.dist * .02, .3, 40); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); composer.render();
 }
 function step(dt, now) {
   if (!calm) U.uTime.value += dt;
   if (morph) { morph.t = Math.min(1, morph.t + dt / 2.2); writePositions(); }
+  const home = tour && !calm && onHome(); if (home) tourStep(dt);
   if (flight) {
     const f = flight; f.t = Math.min(1, f.t + dt / f.dur); const k = ease(f.t), a = f.a, b = f.b; cam.target.lerpVectors(a.target, b.target, k); cam.dist = Math.exp(lerp(Math.log(a.dist), Math.log(b.dist), k)) * (1 + f.hop * Math.sin(k * Math.PI));
     for (const q of ['yaw', 'pitch', 'sx', 'sy']) cam[q] = lerp(a[q], b[q], k); if (f.t === 1) { flight = null; f.done?.(); }
-  } else if (!calm && !drag && now - lastInput > 2500) cam.yaw += dt * (level === 'paper' ? .012 : .018);
+  } else if (!home && !calm && !drag && now - lastInput > 2500) cam.yaw += dt * (level === 'paper' ? .012 : .018);
   eraMat.opacity += ((level === 'system' ? .3 : 0) - eraMat.opacity) * Math.min(1, dt * 3); render(); if (!document.body.classList.contains('intro')) placeLabels();
+}
+
+// ---------- Homepage: the camera drifts around one real paper, then glides on to the next ----------
+const onHome = () => document.body.classList.contains('intro'), mouse = { x: 0, y: 0, yaw: 0, pitch: 0 }; let tour = null;
+addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mouse.x = e.clientX / innerWidth - .5; mouse.y = e.clientY / innerHeight - .5; } });
+const stopView = (n, k = 1) => ({ target: n.pos.clone(), dist: n.r * (n.p.n >= 5000 ? 11.8 : 7.4) * (tall() ? 1.4 : 1) * k, yaw: Math.atan2(n.s.pos.x - n.pos.x, n.s.pos.z - n.pos.z) + 1.1, pitch: .13 + n.seed * .1, sx: tall() ? 0 : -.25, sy: tall() ? .235 : .215 });
+function startTour(all) {
+  const stops = [all.shift()]; while (all.length) { const d = n => n.pos.distanceTo(stops.at(-1).pos); stops.push(all.splice(all.indexOf([...all].sort((a, b) => d(a) - d(b))[0]), 1)[0]); }   // nearest next, so trips stay short
+  Object.assign(cam, stopView(stops[0], calm ? 1 : 2.6)); tour = { stops, i: 0, hold: 0, yaw: 0, pitch: 0 };
+  $('#passing').onclick = () => { const p = tour.stops[tour.i].p; document.body.classList.remove('intro'); refresh(); goPaper(p); };
+  if (calm) return showPassing(true); cam.yaw -= .5; fly(stopView(stops[0])); flight.dur = 4;
+}
+function showPassing(on) { const n = tour.stops[tour.i], b = $('#passing'); if (on) { b.querySelector('b').textContent = short(n.p.t); b.querySelector('span').textContent = `${n.p.y}, ${count(n.p.n, 'citation')}`; } b.classList.toggle('on', on); b.tabIndex = on ? 0 : -1; }
+function tourStep(dt) {
+  if (!flight) {
+    if (!tour.hold) showPassing(true); tour.hold += dt; cam.yaw += dt * .055; cam.dist *= 1 - dt * .014;
+    if (tour.hold > 6) { showPassing(false); tour.hold = 0; tour.i = (tour.i + 1) % tour.stops.length; const n = tour.stops[tour.i], far = cam.target.distanceTo(n.pos); fly(stopView(n)); flight.dur = clamp(2.6 + far / 1100, 2.8, 4.2); }
+  }
+  // The view leans a little toward the mouse
+  const k = Math.min(1, dt * 2.5), y = tour.yaw + (mouse.x * .22 - tour.yaw) * k, p = tour.pitch + (mouse.y * .12 - tour.pitch) * k; tour.yaw = y; tour.pitch = p;
 }
 let last = performance.now(); const frame = now => { requestAnimationFrame(frame); pace(now - last); const dt = Math.min(.05, (now - last) / 1000); last = now; step(dt, now); };
 
@@ -295,12 +316,11 @@ try {
   const [data] = await Promise.all([fetch('space.json').then(r => { if (!r.ok) throw Error(r.status); return r.json(); }), document.fonts.load('500 40px "Instrument Sans"').catch(() => {})]);
   papers = data.papers; ORGS = data.orgs; papers.forEach(p => byId[p.id] = p); LENSES.forEach(([k]) => lenses[k] = makeLens(k));
   makeMeshes(Math.max(...Object.values(lenses).map(l => l.nodes.length)), Math.max(...Object.values(lenses).map(l => l.systems.length))); setLens('field', true);
-  // Opening view: a ringed giant with its star and the Milky Way behind it
-  const hero = nodes.filter(n => n.p.n >= 5000 && byKey[n.p.c].kind === 0)[0] || nodes[0], a = Math.atan2(hero.s.pos.x - hero.pos.x, hero.s.pos.z - hero.pos.z);
-  Object.assign(cam, { target: hero.pos.clone(), dist: hero.r * (tall() ? 14 : 10.4), yaw: a + 1.25, pitch: .13, sx: tall() ? 0 : -.25, sy: tall() ? .2 : .2 });
+  const pick = t => nodes.find(n => n.p.t.startsWith(t));
+  startTour([nodes.filter(n => n.p.n >= 5000 && byKey[n.p.c].kind === 0)[0], pick('Diffusion policy'), pick('ORB-SLAM: A'), pick('Learning agile and dynamic'), pick('π₀: A'), pick('Safety Barrier Certificates')].filter(Boolean));
   $('#logCount').textContent = `${stamped().length}/12`; $('#tagline').textContent = `Fly through ${fmt(papers.length)} real research papers, by field, university, lab and company.`;
   const b = $('#start'), h = location.hash.slice(1); b.disabled = false; b.textContent = byId[h] ? 'Fly to this paper' : 'Start exploring';
-  b.onclick = () => { document.body.classList.remove('intro'); b.blur(); refresh(); fromHash() || goMap(); };
+  b.onclick = () => { document.body.classList.remove('intro'); b.blur(); refresh(); if (!fromHash()) { goMap(); flight.b.yaw = near(stopView(tour.stops[0]).yaw); } };
   addEventListener('hashchange', () => { if (!document.body.classList.contains('intro')) fromHash(); });
   requestAnimationFrame(frame);
 } catch (e) { console.error(e); $('#tagline').textContent = 'The papers did not load. Refresh the page to try again.'; $('#start').hidden = true; }
