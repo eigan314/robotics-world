@@ -17,7 +17,7 @@ const FIELDS = [
   ['vla', 'Robot foundation models', 'Foundation', 0, '#c9a06a', '#efe0c4', '#8a5a33', '#d8b98a', 'Robot Brain Surgeon'],
   ['legged', 'Legged and humanoid robots', 'Legged', 1, '#8d4a2c', '#c07a4c', '#4a2b20', '#d89a72', 'Humanoid Whisperer'],
   ['manip', 'Manipulation and grasping', 'Manipulation', 2, '#0c2c55', '#4c6136', '#a08a5e', '#6fa8ef', 'Certified Gripper'],
-  ['learning', 'Robot learning', 'Learning', 3, '#1b1717', '#3d3532', '#ff5a1c', '#a8654a', 'Reward Hacker'],
+  ['learning', 'Robot learning', 'Learning', 3, '#6b3a2a', '#c07a52', '#ff6a24', '#ffa070', 'Reward Hacker'],
   ['slam', 'SLAM and localization', 'SLAM', 2, '#0a3b45', '#7c6a4a', '#b9a27a', '#7fc4d4', 'Never Lost, Just Relocalizing'],
   ['planning', 'Motion planning', 'Planning', 5, '#b7a878', '#dccfa2', '#8d8a5c', '#d9d3a4', 'Collision-Free Overthinker'],
   ['driving', 'Autonomous driving', 'Driving', 1, '#6b6763', '#97928b', '#403e3c', '#8b8b90', 'Hands-Off Driver'],
@@ -181,10 +181,11 @@ const lift = e => { pts.delete(e.pointerId); if (drag?.id !== e.pointerId) retur
 cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
 const v = new THREE.Vector3();
 function project(pos) { v.copy(pos).project(camera); return v.z > 1 ? null : [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }
-function pickNode(x, y) {
+function pickNode(x, y) { const n = nearest(x, y); return n && n.gap <= 4 ? n.hit : pool.find(d => !d.hidden && d.hit && x > d.box[0] - 4 && x < d.box[0] + d.box[2] + 4 && y > d.box[1] - 4 && y < d.box[1] + d.box[3] + 4)?.hit || n?.hit || null; }   // planet, then its title, then the closest planet nearby
+function nearest(x, y) {
   let best = null, bd = 1e9; const px = innerHeight / (2 * Math.tan(camera.fov * Math.PI / 360));
-  if (level === 'map') { for (const s of lens.systems) { const q = project(s.pos); if (!q) continue; const d = Math.hypot(q[0] - x, q[1] - y), R = Math.max(26, s.R * .75 * px / camera.position.distanceTo(s.pos)); if (d < R && d < bd) { bd = d; best = s; } } return best; }
-  for (const n of sys?.nodes || []) { const q = project(n.at); if (!q) continue; const c = camera.position.distanceTo(n.at), d = Math.hypot(q[0] - x, q[1] - y) - n.r * px / c; if (d < (touch ? 20 : 11) && d < bd) { bd = d; best = n; } } return best;
+  if (level === 'map') { for (const s of lens.systems) { const q = project(s.pos); if (!q) continue; const d = Math.hypot(q[0] - x, q[1] - y), R = Math.max(26, s.R * .75 * px / camera.position.distanceTo(s.pos)); if (d < R && d < bd) { bd = d; best = s; } } return best && { hit: best, gap: 0 }; }
+  for (const n of sys?.nodes || []) { const q = project(n.at); if (!q) continue; const c = camera.position.distanceTo(n.at), d = Math.hypot(q[0] - x, q[1] - y) - n.r * px / c; if (d < (touch ? 32 : 26) && d < bd) { bd = d; best = n; } } return best && { hit: best, gap: bd };
 }
 addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (!$('#log').hidden) return void ($('#log').hidden = true); if (!$('#find').hidden) return void ($('#find').hidden = true); return back(); }
@@ -252,11 +253,13 @@ $('#post').onclick = () => { const local = /^(localhost|127\.)/.test(location.ho
 const pool = []; const tag = i => pool[i] ||= $('#labels').appendChild(Object.assign(document.createElement('div'), { hidden: true }));
 const short = t => { t = t.split(/: | [—–] /)[0]; return t.length > 58 ? t.slice(0, 55).replace(/\s\S*$/, '') + '…' : t; };
 function placeLabels() {
+  const ring = $('#aim'), aim = level === 'system' && !flight && !morph && hover?.at ? project(hover.at) : null; ring.hidden = !aim;
+  if (aim) { const R = Math.max(11, hover.r * innerHeight / (2 * Math.tan(camera.fov * Math.PI / 360)) / camera.position.distanceTo(hover.at) + 7); ring.style.cssText = `width:${R * 2}px;height:${R * 2}px;transform:translate(${aim[0] - R}px,${aim[1] - R}px)`; }
   const want = [], px = innerHeight / (2 * Math.tan(camera.fov * Math.PI / 360)), settled = !morph;
-  if (level === 'map' && settled) for (const s of lens.systems) want.push({ k: s.id, c: 'sys' + (hover === s ? ' hot' : ''), t: s.name, s: (s.kind === 'Startup' ? 'Startup, ' : '') + count(s.papers.length, 'paper'), pos: s.pos, off: Math.max(12, 20 * px / camera.position.distanceTo(s.pos)) });
+  if (level === 'map' && settled) for (const s of lens.systems) want.push({ hit: s, k: s.id, c: 'sys' + (hover === s ? ' hot' : ''), t: s.name, s: (s.kind === 'Startup' ? 'Startup, ' : '') + count(s.papers.length, 'paper'), pos: s.pos, off: Math.max(12, 20 * px / camera.position.distanceTo(s.pos)) });
   else if (sys && settled && !(flight && flight.t < .6)) {
-    const top = level === 'system' ? [...sys.nodes].sort((a, b) => b.r - a.r).slice(0, tall() ? 6 : 11) : [], h = hover?.p && hover !== focus ? hover : null; if (h) want.push({ k: h.p.id, c: 'hot', t: short(h.p.t), s: `${h.p.y}, ${h.p.new ? 'new on arXiv' : count(h.p.n, 'citation')}`, pos: h.at, off: h.r * px / camera.position.distanceTo(h.at) + 5 });
-    for (const n of top) if (n !== h) want.push({ k: n.p.id, c: '', t: short(n.p.t), pos: n.at, off: n.r * px / camera.position.distanceTo(n.at) + 4 });
+    const top = level === 'system' ? [...sys.nodes].sort((a, b) => b.r - a.r).slice(0, tall() ? 6 : 11) : [], h = hover?.p && hover !== focus ? hover : null; if (h) want.push({ hit: h, k: h.p.id, c: 'hot', t: short(h.p.t), s: `${h.p.y}, ${h.p.new ? 'new on arXiv' : count(h.p.n, 'citation')}`, pos: h.at, off: h.r * px / camera.position.distanceTo(h.at) + 5 });
+    for (const n of top) if (n !== h) want.push({ hit: n, k: n.p.id, c: '', t: short(n.p.t), pos: n.at, off: n.r * px / camera.position.distanceTo(n.at) + 4 });
     if (level === 'system') sys.eras.forEach((e, i) => { const a = cam.yaw + .16; want.push({ k: 'e' + i, c: 'era', t: e.t, pos: new THREE.Vector3(sys.pos.x + Math.sin(a) * e.r, sys.pos.y, sys.pos.z + Math.cos(a) * e.r), off: -8 }); });
   }
   const used = []; let i = 0;
@@ -265,7 +268,7 @@ function placeLabels() {
     if (d.key !== key) { d.key = key; d.className = w.c; d.textContent = w.t; if (w.s) { const m = document.createElement('small'); m.textContent = w.s; d.append(m); } d.w = 0; } d.hidden = false; if (!d.w) { d.w = d.offsetWidth; d.h = d.offsetHeight; }
     const x = clamp(q[0], d.w / 2 + 8, innerWidth - d.w / 2 - 8), free = y => !used.some(u => Math.abs(u[0] - x) < (u[2] + d.w) / 2 + 8 && y < u[1] + u[3] + 3 && u[1] < y + d.h + 3);
     let y = q[1] + w.off; if (!free(y)) y = q[1] - w.off - d.h; if (!free(y) || y < 66) { d.hidden = true; d.key = ''; continue; }
-    used.push([x, y, d.w, d.h]); d.style.transform = `translate(${x - d.w / 2}px,${y}px)`; i++;
+    used.push([x, y, d.w, d.h]); d.hit = w.hit; d.box = [x - d.w / 2, y, d.w, d.h]; d.style.transform = `translate(${x - d.w / 2}px,${y}px)`; i++;
   }
   for (; i < pool.length; i++) pool[i].hidden = true;
 }

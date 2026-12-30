@@ -28,7 +28,7 @@ void main(){
   float r2=dot(vUv,vUv), edge=fwidth(length(vUv));
   float a=vPx<2.?1.:1.-smoothstep(1.-edge*1.5,1.,sqrt(r2)); if(a<=.01) discard;
   vec3 N=normalize(vX*vUv.x+vY*vUv.y+vF*sqrt(max(0.,1.-r2)));
-  if(vPx<2.){ gl_FragColor=vec4(mix(vC1,vC2,.5)*(.7+1.*max(0.,dot(vF,vL)*.5+.5)),1.); return; }
+  if(vPx<2.){ gl_FragColor=vec4(mix(vC1,vC2,.5)*(.95+.9*max(0.,dot(vF,vL)*.5+.5)),1.); return; }
   float seed=vData.z*61.7, tilt=.15+vData.z*.5, spin=uTime*(.012+.02*vData.z)+seed;
   vec3 q=N; q.xy=mat2(cos(tilt),-sin(tilt),sin(tilt),cos(tilt))*q.xy; q.xz=mat2(cos(spin),-sin(spin),sin(spin),cos(spin))*q.xz;
   int oc=vPx>220.?7:vPx>50.?5:3; float k=vData.y, h=0., bump=0., spec=0.; vec3 col,glow=vec3(0.); vec3 s=q+seed;
@@ -55,7 +55,8 @@ void main(){
   }
   if(bump>0.&&vPx>10.){ vec2 g=vec2(dFdx(h),dFdy(h)); vec2 du=vec2(dFdx(vUv.x),dFdy(vUv.y)); g/=max(abs(du),vec2(1e-5))*sign(du+1e-9); g=clamp(g,-9.,9.); N=normalize(N-bump*(vX*g.x+vY*g.y)); }
   float nl=dot(N,vL), geo=dot(normalize(vX*vUv.x+vY*vUv.y+vF*sqrt(max(0.,1.-r2))),vL), lit=smoothstep(-.06,.3,geo)*max(nl,0.), rim=pow(1.-sqrt(max(0.,1.-r2)),2.6);
-  vec3 o=col*lit*2.1+col*.006+glow; if(spec>0.) o+=vec3(1.,.93,.82)*spec*pow(max(0.,dot(reflect(-vL,N),vF)),70.)*1.1*step(0.,geo);
+  float far=1.-smoothstep(16.,90.,vPx); vec3 o=col*lit*2.1+col*mix(.05,.85,far)+glow+vAtm*rim*mix(.1,.5,far); // small planets get fill light so their unlit side still reads
+   if(spec>0.) o+=vec3(1.,.93,.82)*spec*pow(max(0.,dot(reflect(-vL,N),vF)),70.)*1.1*step(0.,geo);
   o=mix(o,vAtm*1.5,rim*.75*smoothstep(-.25,.5,geo)); gl_FragColor=vec4(o,a); }`;
 
 export const haloFrag = `
